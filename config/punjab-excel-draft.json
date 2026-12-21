@@ -1,0 +1,27 @@
+{
+  "name": "Excel reference draft",
+  "status": "REQUIRES_REVIEW",
+  "normalHours": "8",
+  "calendarDayDivisor": "ACTUAL_MONTH_DAYS",
+  "ordinaryDayCap": 27,
+  "dailyRateThreshold": "1000",
+  "basicDailyThreshold": "1500",
+  "basicBands": [
+    { "below": "13486", "base": "ACTUAL_SALARY" },
+    { "below": "15999", "base": "13486" },
+    { "below": "20999", "base": "14383" },
+    { "below": "24999", "base": "15414" },
+    { "below": "29999", "base": "16601" },
+    { "below": "35501", "base": "21300" },
+    { "below": "39999", "base": "29175" },
+    { "base": "13486" }
+  ],
+  "attendanceAwardEnabled": false,
+  "reviewRequired": [
+    "Sunday date pairing and eligibility",
+    "Overtime thresholds, wage base and multiplier",
+    "PF and ESI eligibility, rates and unexplained adjustments",
+    "Minimum wages and legal applicability",
+    "Rounding and row-specific formula exceptions"
+  ]
+}

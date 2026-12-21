@@ -1,0 +1,16 @@
+{
+  "name": "ATTEND October layout",
+  "sheet": "ATTEND",
+  "headerRow": 6,
+  "firstDataRow": 7,
+  "fields": {
+    "workerCode": "B",
+    "reference": "C",
+    "joinedOn": "G",
+    "name": "H",
+    "gender": "J",
+    "rate": "K"
+  },
+  "dailyHours": { "firstColumn": "M", "lastColumn": "AQ", "firstDay": 1 },
+  "notes": "Draft mapping. Gender is in J; do not import it as a worker category. Rate basis and category require separate confirmation. Other months need their own date mapping."
+}
