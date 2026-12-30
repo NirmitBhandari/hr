@@ -1,0 +1,3 @@
+ALTER TABLE "WorkerRate"
+  ALTER COLUMN "amount" TYPE DECIMAL(30, 16)
+  USING "amount"::DECIMAL(30, 16);

@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><meta charset="utf-8"></head><body>
+<pre id="measurement"></pre>
+<script>
+  const width = Number(new URLSearchParams(location.search).get("width")) || 390;
+  window.addEventListener("message", event => {
+    if (event.origin === location.origin && event.data?.type === "portal-measurement")
+      document.getElementById("measurement").textContent = JSON.stringify(event.data.result);
+  });
+  const frame = document.createElement("iframe");
+  frame.style.cssText = "border:0;width:" + width + "px;height:844px";
+  frame.src = "/portal-measure.html";
+  document.body.appendChild(frame);
+</script></body></html>

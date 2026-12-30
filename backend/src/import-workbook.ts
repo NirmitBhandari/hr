@@ -3,27 +3,52 @@ import ExcelJS from "exceljs";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { pathToFileURL } from "node:url";
 import { cellText, numeric } from "./workbook.js";
-import { dateOnly } from "./demo.js";
+import { dateOnly, indiaToday } from "./demo.js";
 import { ARCHIVE_ID, COMPANY_ID, CONTRACTOR_ID } from "./workspace.js";
+import { sheetExtent } from "./excel-dimensions.js";
 
-export type ArchivedCell = { column: number; value: unknown; formula?: string; text: string };
+export type ArchivedCell = { column: number; value: unknown; formula?: string; text: string; unsupported?: string };
 export type ArchivedSheet = {
   name: string; rowCount: number; columnCount: number;
+  definedNames?: { name: string; ranges: string[] }[];
+  tables?: { name: string; ref: string; columns: string[]; dataRows: number; header: boolean }[];
   rows: { row: number; cells: ArchivedCell[] }[];
 };
 
+export function archiveWorkbook(book: ExcelJS.Workbook): ArchivedSheet[] {
+  const sheets = book.worksheets.map(archiveSheet);
+  for (let i = 0; i < sheets.length; i++) {
+    sheets[i].tables = book.worksheets[i].getTables().map(t => {
+      const table = (t as unknown as { table: { name: string; ref?: string; tableRef?: string; columns: { name: string }[];
+        rows?: unknown[]; headerRow?: boolean; totalsRow?: boolean } }).table;
+      const ref = (table.tableRef || table.ref || "").split(":")[0];
+      const row = Number(/\d+$/.exec(ref)?.[0]);
+      const last = Number(/\d+$/.exec(table.tableRef || "")?.[0]);
+      const header = table.headerRow !== false;
+      const dataRows = table.rows?.length ?? Math.max(0, last - row + 1 - Number(header) - Number(Boolean(table.totalsRow)));
+      return { name: table.name, ref, columns: table.columns.map(c => c.name), dataRows, header };
+    });
+  }
+  if (sheets.length) sheets[0].definedNames = book.definedNames.model.map(n => ({ name: n.name, ranges: n.ranges }));
+  return sheets;
+}
+
 export function archiveSheet(sheet: ExcelJS.Worksheet): ArchivedSheet {
   const rows: ArchivedSheet["rows"] = [];
-  for (let r = 1; r <= sheet.rowCount; r++) {
+  sheet.eachRow((row, r) => {
     const cells: ArchivedCell[] = [];
-    sheet.getRow(r).eachCell({ includeEmpty: false }, (cell, column) => {
+    row.eachCell({ includeEmpty: false }, (cell, column) => {
       let formula: string | undefined;
       if (cell.type === ExcelJS.ValueType.Formula) formula = cell.formula;
-      cells.push({ column, value: cell.value, ...(formula ? { formula } : {}), text: cell.text });
+      const value = cell.value;
+      const unsupported = value && typeof value === "object" && "shareType" in value && value.shareType === "array"
+        ? "Array formulas require an Excel calculation engine." : undefined;
+      cells.push({ column, value, ...(formula ? { formula } : {}), ...(unsupported ? { unsupported } : {}), text: cell.text });
     });
-    rows.push({ row: r, cells });
-  }
-  return { name: sheet.name, rowCount: sheet.rowCount, columnCount: sheet.columnCount, rows };
+    if (cells.length) rows.push({ row: r, cells });
+  });
+  const extent = sheetExtent(sheet);
+  return { name: sheet.name, rowCount: extent.rows, columnCount: extent.columns, rows };
 }
 
 export async function importWorkbook(db: PrismaClient, path: string, month: string) {
@@ -35,22 +60,25 @@ export async function importWorkbook(db: PrismaClient, path: string, month: stri
   const attend = book.getWorksheet("ATTEND");
   const salary = book.getWorksheet("Salary Calcu.Sheet");
   if (!attend || !salary) throw new Error("Expected ATTEND and Salary Calcu.Sheet.");
-  const sheets = book.worksheets.map(archiveSheet);
+  const sheets = archiveWorkbook(book);
   const start = dateOnly(month + "-01");
   const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
   const days = end.getUTCDate();
   let count = 0;
   await db.$transaction(async tx => {
     await tx.company.create({ data: { id: COMPANY_ID, name: "Alco workbook company", state: "Punjab", sector: "Unconfirmed" } });
+    const trialStart = dateOnly(indiaToday()), trialEnd = new Date(trialStart); trialEnd.setUTCDate(trialEnd.getUTCDate() + 30);
+    await tx.companySubscription.create({ data: { companyId: COMPANY_ID, planId: "10000000-0000-4000-8000-000000000003",
+      cycle: "MONTHLY", status: "TRIAL", periodStart: trialStart, periodEnd: trialEnd } });
     await tx.contractor.create({ data: {
       id: CONTRACTOR_ID, companyId: COMPANY_ID, name: "Alco workbook contractor", normalHours: 8,
     } });
     await tx.workbookArchive.create({ data: {
-      id: ARCHIVE_ID, companyId: COMPANY_ID, name: "October attendance and salary workbook",
+      id: ARCHIVE_ID, companyId: COMPANY_ID, contractorId: CONTRACTOR_ID, name: "October attendance and salary workbook",
       month, sheets: JSON.parse(JSON.stringify(sheets)) as Prisma.InputJsonValue,
     } });
     const rule = await tx.payRule.create({ data: {
-      companyId: COMPANY_ID, name: "Excel source snapshot", startsOn: start,
+      companyId: COMPANY_ID, contractorId: CONTRACTOR_ID, name: "Excel source snapshot", startsOn: start,
       settings: { normalHours: 8, status: "SOURCE_SNAPSHOT" }, reason: "Imported workbook results",
     } });
     const payroll = await tx.payroll.create({ data: {

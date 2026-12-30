@@ -18,6 +18,9 @@ export async function seedDemo(db: PrismaClient) {
     await tx.company.create({ data: {
       id: DEMO_COMPANY, name: "Demo Labour Services", state: "Punjab", sector: "Construction",
     } });
+    const trialEnd = dateOnly(today); trialEnd.setUTCDate(trialEnd.getUTCDate() + 14);
+    await tx.companySubscription.create({ data: { companyId: DEMO_COMPANY, planId: "10000000-0000-4000-8000-000000000001",
+      cycle: "MONTHLY", status: "TRIAL", periodStart: dateOnly(today), periodEnd: trialEnd } });
     await tx.contractor.create({ data: {
       id: DEMO_CONTRACTOR, companyId: DEMO_COMPANY, name: "Punjab Site Contractor",
       monthlyBudget: new Prisma.Decimal("250000"),

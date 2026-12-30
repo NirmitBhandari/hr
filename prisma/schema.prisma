@@ -5,12 +5,24 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum RateBasis {
   DAILY
   MONTHLY
   HOURLY
+}
+
+enum EmploymentType {
+  UNSPECIFIED
+  TEMPORARY
+  PERMANENT
+}
+
+enum TemporaryLabourType {
+  REUSABLE
+  ONE_DAY
 }
 
 enum AttendanceStatus {
@@ -35,6 +47,7 @@ model Company {
   createdAt   DateTime          @default(now())
   contractors Contractor[]
   workers     Worker[]
+  employmentPeriods WorkerEmploymentPeriod[]
   rates       WorkerRate[]
   attendance  Attendance[]
   payRules    PayRule[]
@@ -49,11 +62,209 @@ model Company {
   worksites   Worksite[]
   wageFloors  WageFloor[]
   workbookArchives WorkbookArchive[]
+  knowledgeDocuments KnowledgeDocument[]
+  accounts AuthAccount[]
+  calculatedRuns CalculatedRun[]
+  calculatedLines CalculatedLine[]
+  advanceSettlements AdvanceSettlement[]
+  importHistory ImportHistory[]
+  subscription CompanySubscription?
+  subscriptionPayments SubscriptionPayment[]
+  subscriptionRequests SubscriptionRequest[]
+  pilotFeedback PilotFeedback[]
+  workShifts WorkShift[]
+}
+
+model WorkShift {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  workerId    String   @db.Uuid
+  day         DateTime @db.Date
+  startedAt   DateTime @default(now())
+  endedAt     DateTime?
+  activeKey   String?  @unique
+  company     Company  @relation(fields: [companyId], references: [id])
+  worker      Worker   @relation(fields: [companyId, workerId], references: [companyId, id])
+
+  @@index([companyId, workerId, day])
+}
+
+model PilotFeedback {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  category    String
+  message     String
+  status      String   @default("OPEN")
+  resolution  String?
+  createdAt   DateTime @default(now())
+  resolvedAt  DateTime?
+  company     Company  @relation(fields: [companyId], references: [id])
+
+  @@index([companyId, createdAt])
+}
+
+model AuthAccount {
+  id          String        @id @default(uuid()) @db.Uuid
+  companyId   String        @db.Uuid
+  username    String
+  role        String
+  workerId    String?       @db.Uuid
+  contractorId String?      @db.Uuid
+  password    String
+  mustChange  Boolean       @default(true)
+  failures    Int           @default(0)
+  lockedUntil DateTime?
+  recoveryEmail String?
+  resetTokenHash String? @unique
+  resetExpiresAt DateTime?
+  company     Company       @relation(fields: [companyId], references: [id])
+  sessions    AuthSession[]
+
+  @@unique([companyId, username])
+}
+
+model SubscriptionPlan {
+  id           String @id @default(uuid()) @db.Uuid
+  name         String @unique
+  workerLimit  Int
+  contractorLimit Int
+  monthlyPrice Decimal? @db.Decimal(18, 2)
+  yearlyPrice  Decimal? @db.Decimal(18, 2)
+  active       Boolean @default(true)
+  subscriptions CompanySubscription[]
+  requests SubscriptionRequest[]
+}
+
+model CompanySubscription {
+  companyId String @id @db.Uuid
+  planId String @db.Uuid
+  cycle String
+  status String
+  periodStart DateTime @db.Date
+  periodEnd DateTime @db.Date
+  company Company @relation(fields: [companyId], references: [id])
+  plan SubscriptionPlan @relation(fields: [planId], references: [id])
+}
+
+model SubscriptionPayment {
+  id String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  planId String @db.Uuid
+  cycle String
+  amount Decimal @db.Decimal(18, 2)
+  reference String
+  paidOn DateTime @db.Date
+  periodStart DateTime @db.Date
+  periodEnd DateTime @db.Date
+  createdAt DateTime @default(now())
+  company Company @relation(fields: [companyId], references: [id])
+  @@unique([companyId, reference])
+}
+
+model SubscriptionRequest {
+  id String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  planId String @db.Uuid
+  cycle String
+  status String @default("PENDING")
+  createdAt DateTime @default(now())
+  company Company @relation(fields: [companyId], references: [id])
+  plan SubscriptionPlan @relation(fields: [planId], references: [id])
+}
+
+model PlatformAdmin {
+  id String @id @default(uuid()) @db.Uuid
+  username String @unique
+  password String
+  sessions PlatformSession[]
+}
+
+model PlatformSession {
+  tokenHash String @id
+  adminId String @db.Uuid
+  expiresAt DateTime
+  admin PlatformAdmin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+}
+
+model CalculatedRun {
+  id           String           @id @default(uuid()) @db.Uuid
+  companyId    String           @db.Uuid
+  contractorId String           @db.Uuid
+  ruleId       String           @db.Uuid
+  periodStart  DateTime         @db.Date
+  fingerprint  String
+  reason       String
+  actorId      String
+  createdAt    DateTime         @default(now())
+  staleAt      DateTime?
+  staleReason  String?
+  company      Company          @relation(fields: [companyId], references: [id])
+  contractor   Contractor       @relation(fields: [companyId, contractorId], references: [companyId, id])
+  rule         PayRule          @relation(fields: [companyId, ruleId], references: [companyId, id])
+  lines        CalculatedLine[]
+
+  @@unique([companyId, id])
+  @@index([companyId, contractorId, periodStart])
+}
+
+model CalculatedLine {
+  id         String        @id @default(uuid()) @db.Uuid
+  companyId  String        @db.Uuid
+  runId      String        @db.Uuid
+  workerId   String        @db.Uuid
+  gross      Decimal       @db.Decimal(18, 2)
+  net        Decimal       @db.Decimal(18, 2)
+  breakdown  Json
+  company    Company       @relation(fields: [companyId], references: [id])
+  run        CalculatedRun @relation(fields: [companyId, runId], references: [companyId, id])
+  worker     Worker        @relation(fields: [companyId, workerId], references: [companyId, id])
+
+  @@unique([companyId, runId, workerId])
+}
+
+model AuthSession {
+  tokenHash String      @id
+  accountId String      @db.Uuid
+  expiresAt DateTime
+  account   AuthAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+}
+
+model KnowledgeDocument {
+  id         String           @id @default(uuid()) @db.Uuid
+  companyId  String           @db.Uuid
+  title      String
+  source     String
+  content    String
+  approved   Boolean          @default(false)
+  state      String?
+  sector     String?
+  effectiveFrom DateTime?      @db.Date
+  effectiveTo   DateTime?      @db.Date
+  createdAt  DateTime         @default(now())
+  company    Company          @relation(fields: [companyId], references: [id])
+  chunks     KnowledgeChunk[]
+
+  @@unique([companyId, id])
+  @@unique([companyId, source])
+}
+
+model KnowledgeChunk {
+  id          String            @id @default(uuid()) @db.Uuid
+  companyId   String            @db.Uuid
+  documentId  String            @db.Uuid
+  position    Int
+  text        String
+  embedding   Json?
+  model       String?
+  document    KnowledgeDocument @relation(fields: [companyId, documentId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([companyId, documentId, position])
 }
 
 model WorkbookArchive {
   id         String   @id @default(uuid()) @db.Uuid
   companyId  String   @db.Uuid
+  contractorId String? @db.Uuid
   name       String
   month      String
   sheets     Json
@@ -72,6 +283,7 @@ model Worksite {
   jurisdiction String
   company      Company      @relation(fields: [companyId], references: [id])
   attendance   Attendance[]
+  workers      Worker[]
 
   @@unique([companyId, id])
 }
@@ -102,6 +314,7 @@ model Contractor {
   company   Company   @relation(fields: [companyId], references: [id])
   workers   Worker[]
   payrolls  Payroll[]
+  calculatedRuns CalculatedRun[]
 
   @@unique([companyId, id])
 }
@@ -113,22 +326,67 @@ model Worker {
   workerCode   String
   name         String
   reference    String?
+  remarks      String?       @db.VarChar(1000)
   joinedOn     DateTime?     @db.Date
   category     String?
   gender       String?
+  fatherName   String?
+  mobile       String?
+  department   String?
+  designation  String?
+  wageCategory String?
+  employmentType EmploymentType @default(UNSPECIFIED)
+  temporaryType TemporaryLabourType?
+  employmentStatus String @default("ACTIVE")
+  entryDate    DateTime?     @db.Date
+  worksiteId   String?       @db.Uuid
+  piiCiphertext String?      @db.Text
+  piiFingerprints Json?
+  piiMasked     Json?
+  employmentPeriods WorkerEmploymentPeriod[]
+  whatsappPhone String?
+  whatsappConsentAt DateTime?
+  notifications Notification[]
   createdAt    DateTime      @default(now())
   company      Company       @relation(fields: [companyId], references: [id])
   contractor   Contractor    @relation(fields: [companyId, contractorId], references: [companyId, id])
+  worksite     Worksite?     @relation(fields: [companyId, worksiteId], references: [companyId, id])
   rates        WorkerRate[]
   attendance   Attendance[]
   lines        PayrollLine[]
   payments     Payment[]
   advances     Advance[]
   queries      WorkerQuery[]
+  calculatedLines CalculatedLine[]
+  workShifts WorkShift[]
 
   @@unique([companyId, id])
-  @@unique([companyId, workerCode])
+  @@unique([companyId, contractorId, workerCode])
   @@index([companyId, contractorId])
+}
+
+model WorkerEmploymentPeriod {
+  id          String         @id @default(uuid()) @db.Uuid
+  companyId   String         @db.Uuid
+  workerId    String         @db.Uuid
+  type        EmploymentType
+  workerCode  String
+  startsOn    DateTime       @db.Date
+  endsOn      DateTime?      @db.Date
+  rateBasis   RateBasis
+  rateAmount  Decimal        @db.Decimal(30, 16)
+  wageCategory String?
+  department  String?
+  designation String?
+  reason      String
+  actorId     String
+  createdAt   DateTime       @default(now())
+  company     Company        @relation(fields: [companyId], references: [id])
+  worker      Worker         @relation(fields: [companyId, workerId], references: [companyId, id])
+
+  @@unique([companyId, id])
+  @@unique([companyId, workerId, startsOn])
+  @@index([companyId, workerId, startsOn])
 }
 
 model WorkerRate {
@@ -136,7 +394,7 @@ model WorkerRate {
   companyId String    @db.Uuid
   workerId  String    @db.Uuid
   startsOn  DateTime  @db.Date
-  amount    Decimal   @db.Decimal(18, 2)
+  amount    Decimal   @db.Decimal(30, 16)
   basis     RateBasis
   reason    String
   createdAt DateTime  @default(now())
@@ -154,6 +412,9 @@ model Attendance {
   day        DateTime         @db.Date
   status     AttendanceStatus
   hours      Decimal?         @db.Decimal(6, 2)
+  overtimeHours Decimal?      @db.Decimal(6, 2)
+  checkIn    String?          @db.VarChar(5)
+  checkOut   String?          @db.VarChar(5)
   reason     String?
   updatedAt  DateTime         @updatedAt
   company    Company          @relation(fields: [companyId], references: [id])
@@ -168,6 +429,7 @@ model Attendance {
 model PayRule {
   id        String    @id @default(uuid()) @db.Uuid
   companyId String    @db.Uuid
+  contractorId String? @db.Uuid
   name      String
   startsOn  DateTime  @db.Date
   settings  Json
@@ -175,6 +437,7 @@ model PayRule {
   createdAt DateTime  @default(now())
   company   Company   @relation(fields: [companyId], references: [id])
   payrolls  Payroll[]
+  calculatedRuns CalculatedRun[]
 
   @@unique([companyId, id])
   @@unique([companyId, name, startsOn])
@@ -200,6 +463,8 @@ model Payroll {
   periodEnd    DateTime      @db.Date
   status       PayrollStatus @default(DRAFT)
   createdAt    DateTime      @default(now())
+  staleAt      DateTime?
+  staleReason  String?
   company      Company       @relation(fields: [companyId], references: [id])
   contractor   Contractor    @relation(fields: [companyId, contractorId], references: [companyId, id])
   payRule      PayRule       @relation(fields: [companyId, payRuleId], references: [companyId, id])
@@ -257,8 +522,39 @@ model Advance {
   company    Company           @relation(fields: [companyId], references: [id])
   worker     Worker            @relation(fields: [companyId, workerId], references: [companyId, id])
   recoveries AdvanceRecovery[]
+  settlements AdvanceSettlement[]
 
   @@unique([companyId, id])
+}
+
+model AdvanceSettlement {
+  id String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  advanceId String @db.Uuid
+  periodStart DateTime @db.Date
+  amount Decimal @db.Decimal(18, 2)
+  mode String
+  evidenceColumn String?
+  reason String
+  actorId String
+  createdAt DateTime @default(now())
+  company Company @relation(fields: [companyId], references: [id])
+  advance Advance @relation(fields: [companyId, advanceId], references: [companyId, id])
+  @@index([companyId, periodStart])
+}
+
+model ImportHistory {
+  id String @id @default(uuid()) @db.Uuid
+  companyId String @db.Uuid
+  archiveId String @db.Uuid
+  month String
+  actorId String
+  changes Json
+  restoredAt DateTime?
+  restoredBy String?
+  createdAt DateTime @default(now())
+  company Company @relation(fields: [companyId], references: [id])
+  @@index([companyId, createdAt])
 }
 
 model AdvanceRecovery {
@@ -279,11 +575,34 @@ model WorkerQuery {
   attendanceId String?     @db.Uuid
   queriedOn    DateTime    @db.Date
   message      String
+  kind         String      @default("QUERY")
   status       String      @default("OPEN")
+  response     String?
+  resolutionType String?
+  correctionRunId String? @db.Uuid
+  reopenedAt   DateTime?
+  resolvedAt   DateTime?
   createdAt    DateTime    @default(now())
   company      Company     @relation(fields: [companyId], references: [id])
   worker       Worker      @relation(fields: [companyId, workerId], references: [companyId, id])
   attendance   Attendance? @relation(fields: [companyId, attendanceId], references: [companyId, id])
+}
+
+model Notification {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  workerId    String   @db.Uuid
+  eventKey    String
+  kind        String
+  payload     Json
+  status      String   @default("PENDING")
+  providerId  String?
+  createdAt   DateTime @default(now())
+  sentAt      DateTime?
+  worker      Worker   @relation(fields: [companyId, workerId], references: [companyId, id])
+
+  @@unique([companyId, eventKey])
+  @@index([companyId, status])
 }
 
 model AuditEvent {

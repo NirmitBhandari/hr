@@ -109,6 +109,19 @@ td small { display: block; font-size: 11px; margin-top: 3px; }
 .color-4 { background: #dff1fa; color: #2b6d94; }
 .toolbar { padding: 0 22px 16px; }
 .hours-input { width: 85px; }
+.attendance-table { max-height: 70vh; }
+.attendance-table table { min-width: 1180px; }
+.attendance-table th { position: sticky; top: 0; z-index: 1; }
+.attendance-table td { padding: 10px 12px; }
+.attendance-table input, .attendance-table select { min-height: 40px; border: 1px solid #d4dce8; border-radius: 9px; background: #fff; color: #26374e; padding: 8px; font: inherit; }
+.attendance-table input:disabled { background: #f3f5f8; color: #8390a1; }
+.attendance-time { width: 112px; }
+.overtime-input { background: #fff8ef !important; border-color: #ead1b2 !important; }
+.attendance-remarks { width: 160px; }
+.attendance-help { margin: 0 22px 12px; color: #68788c; font-size: 13px; }
+.attendance-day-summary { display: grid; grid-template-columns: repeat(6, minmax(95px, 1fr)); gap: 9px; padding: 0 22px 16px; }
+.attendance-day-summary > div { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid #e1e8ef; border-radius: 10px; background: #f8fafc; }
+.attendance-day-summary small { color: #748297; font-size: 11px; }.attendance-day-summary strong { color: #203047; font-size: 17px; }
 .settings { max-width: 650px; }
 .setting-line { padding: 16px 0; border-bottom: 1px solid #e4e9f1; }
 .settings .primary { margin-top: 18px; }
@@ -154,4 +167,10 @@ footer { color: #8290a2; font-size: 11px; margin-top: 22px; }
   .metric strong { font-size: 23px; }
   .head-actions { width: 100%; }
   .chart { height: 160px; }
+  .attendance-day-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-inline: 14px; }
+  .attendance-help { margin-inline: 14px; }
 }
+.pay-breakdown{margin:20px 0;padding:18px;border:1px solid #dce7e3;border-radius:16px;background:#f6faf8}
+.pay-breakdown>div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;color:#42574f}
+.pay-breakdown .breakdown-total{border-top:1px solid #d4e2dc;color:#164c3b;font-weight:700}
+.pay-breakdown button{margin-top:12px}

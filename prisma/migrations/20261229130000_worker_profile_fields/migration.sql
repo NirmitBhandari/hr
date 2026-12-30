@@ -1,0 +1,2 @@
+ALTER TABLE "Worker"
+  ADD COLUMN "remarks" VARCHAR(1000);
